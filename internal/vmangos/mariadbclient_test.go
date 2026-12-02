@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -19,8 +20,16 @@ func withClients(t *testing.T, onPath map[string]string, dirs []string) {
 		return "", errors.New("not on PATH")
 	}
 	clientDirs = func() []string { return dirs }
-	t.Cleanup(func() { clientLookPath, clientDirs = oldLook, oldDirs })
+	oldExec := isExecutable
+	if runtime.GOOS == "windows" {
+		// Windows files have no executable bits, so the mode program gave each file stands in for them.
+		isExecutable = func(path string, _ os.FileInfo) bool { return programModes[path]&0o111 != 0 }
+	}
+	t.Cleanup(func() { clientLookPath, clientDirs, isExecutable = oldLook, oldDirs, oldExec })
 }
+
+// programModes are the modes program gave its files, read by withClients' isExecutable on Windows.
+var programModes = map[string]os.FileMode{}
 
 // program writes an executable (or, with mode 0o644, a plain file) named name into dir.
 func program(t *testing.T, dir, name string, mode os.FileMode) string {
@@ -32,6 +41,8 @@ func program(t *testing.T, dir, name string, mode os.FileMode) string {
 	if err := os.WriteFile(p, []byte("#!/bin/sh\n"), mode); err != nil {
 		t.Fatal(err)
 	}
+	programModes[p] = mode
+	t.Cleanup(func() { delete(programModes, p) })
 	return p
 }
 
