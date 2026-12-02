@@ -26,6 +26,12 @@ var clientDirs = func() []string {
 	return append(dirs, "/usr/local/mysql/bin", "/opt/local/bin")
 }
 
+// isExecutable reports whether the file at path may be run, by its mode's executable bits. A variable
+// so tests on Windows, whose files have no such bits, can stand in for it.
+var isExecutable = func(path string, fi os.FileInfo) bool {
+	return fi.Mode()&0o111 != 0
+}
+
 // mariadbClient finds the client program Meld talks to the world database with: mariadb, else mysql,
 // on PATH and then, off Windows, in clientDirs. mariadb comes first wherever it is, because a recent
 // mysql client may no longer log in to a MariaDB server's accounts (mysql_native_password).
@@ -40,7 +46,7 @@ func mariadbClient() (string, error) {
 		}
 		for _, dir := range clientDirs() {
 			p := filepath.Join(dir, name)
-			if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() && isExecutable(p, fi) {
 				return p, nil
 			}
 		}
